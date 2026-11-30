@@ -17,6 +17,8 @@
 @property(nonatomic, retain) UILabel* description_label;
 @property(nonatomic, retain) UILabel* ep_count_label;
 @property(nonatomic, retain) UILabel* rating_label;
+@property(nonatomic, copy) NSString* ep_text;
+@property(nonatomic, copy) NSString* rating_text;
 
 @end
 
@@ -61,12 +63,14 @@ static const CGFloat RATING_BADGE_HEIGHT = 35;
     
     _title_label = [UILabel new];
     _title_label.numberOfLines = 2;
-    _title_label.font = [UIFont boldSystemFontOfSize:_title_label.font.pointSize];
+    _title_label.font = [UIFont systemFontOfSize:16 weight:UIFontWeightSemibold];
     
     _ep_count_label = [UILabel new];
+    _ep_count_label.font = [UIFont systemFontOfSize:14];
     
     _description_label = [UILabel new];
-    _description_label.numberOfLines = -1;
+    _description_label.numberOfLines = 3;
+    _description_label.font = [UIFont systemFontOfSize:13];
     
     _rating_label = [UILabel new];
     _rating_label.layer.cornerRadius = RATING_BADGE_HEIGHT / 2;
@@ -89,7 +93,7 @@ static const CGFloat RATING_BADGE_HEIGHT = 35;
         [_image_view.centerYAnchor constraintEqualToAnchor:self.contentView.layoutMarginsGuide.centerYAnchor],
         [_image_view.leadingAnchor constraintEqualToAnchor:self.contentView.layoutMarginsGuide.leadingAnchor],
         [_image_view.heightAnchor constraintEqualToAnchor:self.contentView.layoutMarginsGuide.heightAnchor multiplier:0.93],
-        [_image_view.widthAnchor constraintEqualToAnchor:_image_view.heightAnchor multiplier:(10. / 16)],
+        [_image_view.widthAnchor constraintEqualToAnchor:_image_view.heightAnchor multiplier:(2. / 3)],
         
         [_title_label.topAnchor constraintEqualToAnchor:_image_view.topAnchor],
         [_title_label.leadingAnchor constraintEqualToAnchor:_image_view.trailingAnchor constant:15],
@@ -112,6 +116,12 @@ static const CGFloat RATING_BADGE_HEIGHT = 35;
 }
 
 -(void)setupLayout {
+    // Anixart look: no rating badge on poster, rating goes into the meta line
+    _rating_label.hidden = YES;
+    _image_view.layer.cornerRadius = 10;
+    self.backgroundColor = [AppColorProvider backgroundColor];
+    self.separatorInset = UIEdgeInsetsMake(0, 10000, 0, 0);
+    _description_label.textColor = [AppColorProvider textShyColor];
     _image_view.backgroundColor = [AppColorProvider foregroundColor1];
     _title_label.textColor = [AppColorProvider textColor];
     _description_label.textColor = [AppColorProvider textSecondaryColor];
@@ -132,14 +142,36 @@ static const CGFloat RATING_BADGE_HEIGHT = 35;
 
 -(void)setEpCount:(NSUInteger)ep_count totalEpCount:(NSUInteger)total_ep_count {
     NSString* total_episodes_count = total_ep_count != 0 ? [@(total_ep_count) stringValue] : @"?";
-    _ep_count_label.text = [NSString stringWithFormat:@"%@: %@/%@", NSLocalizedString(@"app.release_search.ep_count.text", ""), [@(ep_count) stringValue], total_episodes_count];
+    _ep_text = [NSString stringWithFormat:@"%@ из %@ эп", [@(ep_count) stringValue], total_episodes_count];
+    [self updateMetaLine];
+}
+
+// "20 из 26 эп • 4.8 ★" like the Android app
+-(void)updateMetaLine {
+    NSMutableArray<NSString*>* parts = [NSMutableArray array];
+    if (_ep_text.length > 0) {
+        [parts addObject:_ep_text];
+    }
+    if (_rating_text.length > 0) {
+        [parts addObject:_rating_text];
+    }
+    _ep_count_label.text = [parts componentsJoinedByString:@"  •  "];
     [_ep_count_label sizeToFit];
+}
+
+-(void)prepareForReuse {
+    [super prepareForReuse];
+    _ep_text = nil;
+    _rating_text = nil;
+    _ep_count_label.text = nil;
 }
 
 -(void)setRating:(double)rating {
     rating = round(rating * 10) / 10;
     _rating_label.text = [@(rating) stringValue];
     _rating_label.backgroundColor = [ReleaseTableViewCell getBadgeColor:rating];
+    _rating_text = rating > 0 ? [NSString stringWithFormat:@"%@ ★", [@(rating) stringValue]] : nil;
+    [self updateMetaLine];
 }
 
 @end

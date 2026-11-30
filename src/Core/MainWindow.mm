@@ -20,6 +20,11 @@
 -(instancetype)initWithWindowScene:(UIWindowScene*)scene {
     self = [super initWithWindowScene:scene];
     
+    // Unify backgrounds: lists defaulted to pure black while screens use theme background
+    [UITableView appearance].backgroundColor = [AppColorProvider backgroundColor];
+    [UITableViewCell appearance].backgroundColor = [AppColorProvider backgroundColor];
+    [UICollectionView appearance].backgroundColor = [AppColorProvider backgroundColor];
+    
     [self setRootViewController:[self getFirstRootViewController]];
     
     AppSettingsDataController* settings_controller = [[AppDataController sharedInstance] getSettingsController];

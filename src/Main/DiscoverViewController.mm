@@ -72,6 +72,7 @@
 +(NSString*)getIdentifier;
 
 -(void)setName:(NSString*)name;
+-(void)setAccentColor:(uint32_t)rgb;
 -(void)setImage:(UIImage *)image;
 @end
 
@@ -316,9 +317,21 @@
 }
 
 -(void)setupLayout {
-    self.backgroundColor = [AppColorProvider primaryColor];
-    _image_view.tintColor = [AppColorProvider textColor];
-    _name_label.textColor = [AppColorProvider textColor];
+    self.layer.cornerRadius = 12;
+    _name_label.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+    _image_view.contentMode = UIViewContentModeScaleAspectFit;
+    [self setAccentColor:0xF04E5C];
+}
+
+// Anixart-style tile: pastel tinted background, colored icon and text
+-(void)setAccentColor:(uint32_t)rgb {
+    UIColor* accent = [UIColor colorWithRed:((rgb >> 16) & 0xFF) / 255.0 green:((rgb >> 8) & 0xFF) / 255.0 blue:(rgb & 0xFF) / 255.0 alpha:1.0];
+    self.backgroundColor = [UIColor colorWithDynamicProvider:^UIColor*(UITraitCollection* traits) {
+        BOOL is_dark = traits.userInterfaceStyle == UIUserInterfaceStyleDark;
+        return [accent colorWithAlphaComponent:(is_dark ? 0.18 : 0.12)];
+    }];
+    _image_view.tintColor = accent;
+    _name_label.textColor = accent;
 }
 
 -(void)setName:(NSString *)name {
@@ -390,18 +403,22 @@
     switch (index) {
         case 0:
             [cell setName:NSLocalizedString(@"app.discover.popular", "")];
+            [cell setAccentColor:0xFF5B28];
             [cell setImage:[UIImage systemImageNamed:@"flame"]];
             break;
         case 1:
             [cell setName:NSLocalizedString(@"app.discover.schedule", "")];
+            [cell setAccentColor:0x42A5F5];
             [cell setImage:[UIImage systemImageNamed:@"calendar"]];
             break;
         case 2:
             [cell setName:NSLocalizedString(@"app.discover.collections", "")];
+            [cell setAccentColor:0xBA68C8];
             [cell setImage:[UIImage systemImageNamed:@"rectangle.stack"]];
             break;
         case 3:
             [cell setName:NSLocalizedString(@"app.discover.random", "")];
+            [cell setAccentColor:0x66BB6A];
             [cell setImage:[UIImage systemImageNamed:@"shuffle"]];
             break;
         default:

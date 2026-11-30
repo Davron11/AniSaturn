@@ -9,8 +9,9 @@
 #import "SegmentedPageViewController.h"
 #import "AppColor.h"
 
+// Anixart-style tabs: plain text, accent colored selected title with an underline indicator
 @interface NoSwipeSegmentedControl : UISegmentedControl
-
+@property(nonatomic, retain) UIView* indicator_view;
 @end
 
 @interface SegmentedPageViewController () <UIPageViewControllerDataSource, UIPageViewControllerDelegate, UIGestureRecognizerDelegate>
@@ -26,6 +27,68 @@
 @end
 
 @implementation NoSwipeSegmentedControl
+
+static const CGFloat kTabIndicatorHeight = 3;
+static const CGFloat kTabIndicatorWidthRatio = 0.5;
+
+-(instancetype)initWithItems:(NSArray*)items {
+    self = [super initWithItems:items];
+    [self applyTabStyle];
+    return self;
+}
+-(instancetype)initWithFrame:(CGRect)frame {
+    self = [super initWithFrame:frame];
+    [self applyTabStyle];
+    return self;
+}
+
+-(void)applyTabStyle {
+    UIImage* clear_image = [UIImage new];
+    for (NSNumber* state in @[@(UIControlStateNormal), @(UIControlStateSelected), @(UIControlStateHighlighted)]) {
+        [self setBackgroundImage:clear_image forState:state.unsignedIntegerValue barMetrics:UIBarMetricsDefault];
+    }
+    [self setDividerImage:clear_image forLeftSegmentState:UIControlStateNormal rightSegmentState:UIControlStateNormal barMetrics:UIBarMetricsDefault];
+    self.backgroundColor = [UIColor clearColor];
+    self.selectedSegmentTintColor = [UIColor clearColor];
+    [self setTitleTextAttributes:@{
+        NSForegroundColorAttributeName: [AppColorProvider textSecondaryColor],
+        NSFontAttributeName: [UIFont systemFontOfSize:15 weight:UIFontWeightRegular]
+    } forState:UIControlStateNormal];
+    [self setTitleTextAttributes:@{
+        NSForegroundColorAttributeName: [AppColorProvider primaryColor],
+        NSFontAttributeName: [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold]
+    } forState:UIControlStateSelected];
+
+    _indicator_view = [UIView new];
+    _indicator_view.backgroundColor = [AppColorProvider primaryColor];
+    _indicator_view.layer.cornerRadius = kTabIndicatorHeight / 2;
+    _indicator_view.userInteractionEnabled = NO;
+    [self addSubview:_indicator_view];
+}
+
+-(CGRect)indicatorFrame {
+    NSUInteger count = self.numberOfSegments;
+    if (count == 0 || self.selectedSegmentIndex < 0) {
+        return CGRectZero;
+    }
+    CGFloat segment_width = self.bounds.size.width / count;
+    CGFloat width = segment_width * kTabIndicatorWidthRatio;
+    CGFloat x = segment_width * self.selectedSegmentIndex + (segment_width - width) / 2;
+    return CGRectMake(x, self.bounds.size.height - kTabIndicatorHeight, width, kTabIndicatorHeight);
+}
+
+-(void)layoutSubviews {
+    [super layoutSubviews];
+    [self bringSubviewToFront:_indicator_view];
+    _indicator_view.frame = [self indicatorFrame];
+}
+
+-(void)setSelectedSegmentIndex:(NSInteger)index {
+    [super setSelectedSegmentIndex:index];
+    [UIView animateWithDuration:0.2 animations:^{
+        self.indicator_view.frame = [self indicatorFrame];
+    }];
+}
 
 -(BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer*)gesture_recognizer {
     if([gesture_recognizer isKindOfClass:UITapGestureRecognizer.class]) {
