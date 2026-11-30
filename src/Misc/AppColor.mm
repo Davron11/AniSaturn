@@ -8,75 +8,84 @@
 #import <Foundation/Foundation.h>
 #import "AppColor.h"
 
+// Anixart-style palette (sampled from the Android app)
+static UIColor* AXHex(uint32_t rgb) {
+    return [UIColor colorWithRed:((rgb >> 16) & 0xFF) / 255.0
+                           green:((rgb >> 8) & 0xFF) / 255.0
+                            blue:(rgb & 0xFF) / 255.0
+                           alpha:1.0];
+}
+static const uint32_t kAnixartAccent = 0xF04E5C;
+
 @implementation AppDefaultDarkTheme
 -(UIColor*)backgroundColor {
-    return [UIColor systemBackgroundColor];
+    return AXHex(0x121212);
 }
 -(UIColor*)foregroundColor1 {
-    return [UIColor secondarySystemBackgroundColor];
+    return AXHex(0x1E1E1E);
 }
 -(UIColor*)foregroundColor2 {
-    return [UIColor tertiarySystemBackgroundColor];
+    return AXHex(0x2A2A2A);
 }
 -(UIColor*)primaryColor {
-    return [UIColor systemBlueColor];
+    return AXHex(kAnixartAccent);
 }
 -(UIColor*)secondaryColor {
-    return [UIColor systemRedColor];
+    return AXHex(0x64B5F6);
 }
 -(UIColor*)alertColor {
-    return [UIColor systemRedColor];
+    return AXHex(0xEF5350);
 }
 -(UIColor*)successColor {
-    return [UIColor systemGreenColor];
+    return AXHex(0x66BB6A);
 }
 -(UIColor*)idleColor {
-    return [UIColor systemOrangeColor];
+    return AXHex(0xFFD740);
 }
 -(UIColor*)textColor {
-    return [UIColor whiteColor];
+    return AXHex(0xFFFFFF);
 }
 -(UIColor*)textSecondaryColor {
-    return [UIColor lightGrayColor];
+    return AXHex(0xB3B3B3);
 }
 -(UIColor*)textShyColor {
-    return [UIColor grayColor];
+    return AXHex(0x8A8A8A);
 }
 @end
 
 @implementation AppDefaultLightTheme
 -(UIColor*)backgroundColor {
-    return [UIColor systemBackgroundColor];
+    return AXHex(0xFFFFFF);
 }
 -(UIColor*)foregroundColor1 {
-    return [UIColor secondarySystemBackgroundColor];
+    return AXHex(0xF5F5F5);
 }
 -(UIColor*)foregroundColor2 {
-    return [UIColor tertiarySystemBackgroundColor];
+    return AXHex(0xEFEFEF);
 }
 -(UIColor*)primaryColor {
-    return [UIColor systemBlueColor];
+    return AXHex(kAnixartAccent);
 }
 -(UIColor*)secondaryColor {
-    return [UIColor systemRedColor];
+    return AXHex(0x1E88E5);
 }
 -(UIColor*)alertColor {
-    return [UIColor systemRedColor];
+    return AXHex(0xF44336);
 }
 -(UIColor*)successColor {
-    return [UIColor systemGreenColor];
+    return AXHex(0x4CAF50);
 }
 -(UIColor*)idleColor {
-    return [UIColor systemOrangeColor];
+    return AXHex(0xFFC400);
 }
 -(UIColor*)textColor {
-    return [UIColor blackColor];
+    return AXHex(0x212121);
 }
 -(UIColor*)textSecondaryColor {
-    return [UIColor darkGrayColor];
+    return AXHex(0x757575);
 }
 -(UIColor*)textShyColor {
-    return [UIColor grayColor];
+    return AXHex(0x9E9E9E);
 }
 @end
 

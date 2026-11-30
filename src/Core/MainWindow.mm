@@ -10,6 +10,7 @@
 #import "AppDataController.h"
 #import "AuthViewController.h"
 #import "MainTabBarController.h"
+#import "AppColor.h"
 
 @interface MainWindow ()
 @end
@@ -38,6 +39,7 @@
 -(void)setRootViewController:(UIViewController*)root_view_controller {
     root_view_controller.modalPresentationStyle = UIModalPresentationFullScreen;
     [super setRootViewController:root_view_controller];
+    self.tintColor = [AppColorProvider primaryColor];
 }
 
 -(void)onSettingsValueChanged:(NSNotification*)notification {

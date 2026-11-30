@@ -116,21 +116,24 @@
 @implementation ProfileListsView
 
 +(UIColor*)getColorForListStatus:(anixart::Profile::ListStatus)list_status {
+    // Anixart list colors
+    auto rgb = [](uint32_t v) {
+        return [UIColor colorWithRed:((v >> 16) & 0xFF) / 255.0 green:((v >> 8) & 0xFF) / 255.0 blue:(v & 0xFF) / 255.0 alpha:1.0];
+    };
     switch (list_status) {
         case anixart::Profile::ListStatus::Watching:
-            return [UIColor systemIndigoColor];
+            return rgb(0x73C978);
         case anixart::Profile::ListStatus::Plan:
-            return [UIColor systemYellowColor];
+            return rgb(0xC373C9);
         case anixart::Profile::ListStatus::Watched:
-            return [UIColor systemGreenColor];
+            return rgb(0x5B9BF0);
         case anixart::Profile::ListStatus::HoldOn:
-            return [UIColor systemPurpleColor];
+            return rgb(0xFFD468);
         case anixart::Profile::ListStatus::Dropped:
-            return [UIColor systemRedColor];
+            return rgb(0xFF605B);
         default:
             return [UIColor clearColor];
     }
-    return [UIColor clearColor];
 }
 
 +(NSString*)getListStatusName:(anixart::Profile::ListStatus)list_status {
@@ -299,11 +302,11 @@
 }
 -(void)setupLayout {
     _total_indicator_view.backgroundColor = [AppColorProvider foregroundColor1];
-    _watching_indicator_view.backgroundColor = [UIColor systemIndigoColor];
-    _plan_indicator_view.backgroundColor = [UIColor systemYellowColor];
-    _watched_indicator_view.backgroundColor = [UIColor systemGreenColor];
-    _holdon_indicator_view.backgroundColor = [UIColor systemPurpleColor];
-    _dropped_indicator_view.backgroundColor = [UIColor systemRedColor];
+    _watching_indicator_view.backgroundColor = [self.class getColorForListStatus:anixart::Profile::ListStatus::Watching];
+    _plan_indicator_view.backgroundColor = [self.class getColorForListStatus:anixart::Profile::ListStatus::Plan];
+    _watched_indicator_view.backgroundColor = [self.class getColorForListStatus:anixart::Profile::ListStatus::Watched];
+    _holdon_indicator_view.backgroundColor = [self.class getColorForListStatus:anixart::Profile::ListStatus::HoldOn];
+    _dropped_indicator_view.backgroundColor = [self.class getColorForListStatus:anixart::Profile::ListStatus::Dropped];
 }
 
 -(ProfileListLegendView*)makeListLegendWithList:(anixart::Profile::ListStatus)list count:(int64_t)count {
