@@ -129,7 +129,7 @@ static const CGFloat kRotateButtonSize = 44;
         UIWindowScene* scene = self.view.window.windowScene;
         UIInterfaceOrientationMask target = _forced_landscape ? UIInterfaceOrientationMaskLandscapeRight : UIInterfaceOrientationMaskPortrait;
         UIWindowSceneGeometryPreferencesIOS* prefs = [[UIWindowSceneGeometryPreferencesIOS alloc] initWithInterfaceOrientations:target];
-        [scene requestGeometryUpdate:prefs errorHandler:nil];
+        [scene requestGeometryUpdateWithPreferences:prefs errorHandler:nil];
     }
 }
 
