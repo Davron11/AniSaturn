@@ -21,10 +21,19 @@ on:
             - 'delta.cion.anisaturn'
             - 'delta.cion.anisaturnbeta'
           default: 'delta.cion.anisaturnbeta'
+        runner:
+          description: 'macOS runner'
+          required: true
+          type: choice
+          options:
+            - 'macos-15-intel'
+            - 'macos-latest'
+            - 'macos-15'
+          default: 'macos-15-intel'
 
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: ${{ inputs.runner }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
