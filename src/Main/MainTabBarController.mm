@@ -153,6 +153,11 @@
 
 @implementation MainTabBarController
 
+// App screens stay in portrait; only the video player rotates
+-(UIInterfaceOrientationMask)supportedInterfaceOrientations {
+    return UIInterfaceOrientationMaskPortrait;
+}
+
 -(instancetype)init {
     self = [super init];
     

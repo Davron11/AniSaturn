@@ -14,7 +14,9 @@
 #import "StringCvt.h"
 
 @interface PlayerViewController : AVPlayerViewController
-
+@property(nonatomic) BOOL forced_landscape;
+@property(nonatomic, retain) UIButton* rotate_button;
+@property(nonatomic, retain) NSTimer* rotate_button_hide_timer;
 @end
 
 @interface PlayerController ()
@@ -27,8 +29,19 @@
 @property(nonatomic, weak) PlayerViewController* player_view_controller;
 @property(nonatomic, retain) AVPictureInPictureController* pip_controller;
 @property(nonatomic) BOOL just_restored_pip;
+@property(nonatomic, retain) NSTimer* stall_watchdog;
+@property(nonatomic) NSInteger stalled_ticks;
+@property(nonatomic) NSInteger recovery_attempts;
 
 @end
+
+// Playback stall handling: Kodik HLS streams sometimes stop loading segments and AVPlayer
+// waits forever. A manual pause/play fixes it, so the watchdog does the same automatically.
+static const NSTimeInterval kWatchdogInterval = 1.0;
+static const NSInteger kStallTicksBeforeNudge = 5;      // ~5 s stuck -> seek in place + play
+static const NSInteger kNudgesBeforeReload = 2;         // still stuck -> recreate player item
+static const NSTimeInterval kForwardBufferSeconds = 60;
+static NSString* const kPlayerLogFileName = @"player.log";
 
 static const std::string_view preferred_quality = "720";
 std::string choose_quality(const std::unordered_map<std::string, std::string>& quals, const std::string_view preffered) {
@@ -49,6 +62,82 @@ std::string choose_quality(const std::unordered_map<std::string, std::string>& q
 }
 
 @implementation PlayerViewController
+
+static const NSTimeInterval kRotateButtonHideDelay = 3.0;
+static const CGFloat kRotateButtonSize = 44;
+
+-(void)viewDidLoad {
+    [super viewDidLoad];
+    [self setupRotateButton];
+}
+
+-(UIInterfaceOrientationMask)supportedInterfaceOrientations {
+    return _forced_landscape ? UIInterfaceOrientationMaskLandscape : UIInterfaceOrientationMaskAllButUpsideDown;
+}
+
+// Rotate button works even with the iPhone orientation lock enabled
+-(void)setupRotateButton {
+    _rotate_button = [UIButton buttonWithType:UIButtonTypeSystem];
+    UIImageSymbolConfiguration* config = [UIImageSymbolConfiguration configurationWithPointSize:18 weight:UIImageSymbolWeightSemibold];
+    [_rotate_button setImage:[UIImage systemImageNamed:@"rotate.right" withConfiguration:config] forState:UIControlStateNormal];
+    _rotate_button.tintColor = [UIColor whiteColor];
+    _rotate_button.backgroundColor = [[UIColor blackColor] colorWithAlphaComponent:0.45];
+    _rotate_button.layer.cornerRadius = kRotateButtonSize / 2;
+    [_rotate_button addTarget:self action:@selector(onRotatePressed) forControlEvents:UIControlEventTouchUpInside];
+    [self.view addSubview:_rotate_button];
+
+    _rotate_button.translatesAutoresizingMaskIntoConstraints = NO;
+    [NSLayoutConstraint activateConstraints:@[
+        [_rotate_button.trailingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.trailingAnchor constant:-16],
+        [_rotate_button.centerYAnchor constraintEqualToAnchor:self.view.centerYAnchor],
+        [_rotate_button.widthAnchor constraintEqualToConstant:kRotateButtonSize],
+        [_rotate_button.heightAnchor constraintEqualToConstant:kRotateButtonSize],
+    ]];
+
+    // Show the button again whenever the user taps the video (alongside the native controls)
+    UITapGestureRecognizer* tap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(showRotateButton)];
+    tap.cancelsTouchesInView = NO;
+    tap.delegate = (id<UIGestureRecognizerDelegate>)self;
+    [self.view addGestureRecognizer:tap];
+    [self showRotateButton];
+}
+
+-(BOOL)gestureRecognizer:(UIGestureRecognizer*)gesture_recognizer shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer*)other {
+    return YES;
+}
+
+-(void)showRotateButton {
+    [self.view bringSubviewToFront:_rotate_button];
+    [UIView animateWithDuration:0.2 animations:^{
+        self.rotate_button.alpha = 1;
+    }];
+    [_rotate_button_hide_timer invalidate];
+    __weak PlayerViewController* weak_self = self;
+    _rotate_button_hide_timer = [NSTimer scheduledTimerWithTimeInterval:kRotateButtonHideDelay repeats:NO block:^(NSTimer* timer) {
+        [UIView animateWithDuration:0.3 animations:^{
+            weak_self.rotate_button.alpha = 0;
+        }];
+    }];
+}
+
+-(void)onRotatePressed {
+    UIInterfaceOrientation current = self.view.window.windowScene.interfaceOrientation;
+    _forced_landscape = !UIInterfaceOrientationIsLandscape(current);
+    [self showRotateButton];
+    if (@available(iOS 16.0, *)) {
+        [self setNeedsUpdateOfSupportedInterfaceOrientations];
+        UIWindowScene* scene = self.view.window.windowScene;
+        UIInterfaceOrientationMask target = _forced_landscape ? UIInterfaceOrientationMaskLandscapeRight : UIInterfaceOrientationMaskPortrait;
+        UIWindowSceneGeometryPreferencesIOS* prefs = [[UIWindowSceneGeometryPreferencesIOS alloc] initWithInterfaceOrientations:target];
+        [scene requestGeometryUpdate:prefs errorHandler:nil];
+    }
+}
+
+-(void)viewWillDisappear:(BOOL)animated {
+    [super viewWillDisappear:animated];
+    [_rotate_button_hide_timer invalidate];
+    _forced_landscape = NO;
+}
 
 @end
 
@@ -133,10 +222,20 @@ std::string choose_quality(const std::unordered_map<std::string, std::string>& q
     [self runPlayer];
 }
 
+-(AVPlayerItem*)makePlayerItem {
+    AVPlayerItem* item = [AVPlayerItem playerItemWithURL:_selected_stream_url];
+    item.preferredForwardBufferDuration = kForwardBufferSeconds;
+    return item;
+}
+
 -(void)runPlayer {
-    _player_view_controller.player = [AVPlayer playerWithURL:_selected_stream_url];
-    AVURLAsset* asset = (AVURLAsset*)_player_view_controller.player.currentItem.asset;
-    [_player_view_controller.player play];
+    [self stopObservingPlayback];
+    AVPlayer* player = [AVPlayer playerWithPlayerItem:[self makePlayerItem]];
+    player.automaticallyWaitsToMinimizeStalling = YES;
+    _player_view_controller.player = player;
+    [player play];
+    [self startObservingPlayback];
+    [self logEvent:[NSString stringWithFormat:@"start %@", _selected_stream_url.absoluteString]];
     
     _player_view_controller.view.backgroundColor = [UIColor blackColor];
     
@@ -158,6 +257,115 @@ std::string choose_quality(const std::unordered_map<std::string, std::string>& q
 //    _player_view_controller.view.backgroundColor = [AppColorProvider backgroundColor];
 }
 
+#pragma mark - Stall recovery
+
+-(void)startObservingPlayback {
+    _stalled_ticks = 0;
+    _recovery_attempts = 0;
+    NSNotificationCenter* center = [NSNotificationCenter defaultCenter];
+    [center addObserver:self selector:@selector(onPlaybackStalled:) name:AVPlayerItemPlaybackStalledNotification object:nil];
+    [center addObserver:self selector:@selector(onErrorLogEntry:) name:AVPlayerItemNewErrorLogEntryNotification object:nil];
+    [center addObserver:self selector:@selector(onFailedToPlayToEnd:) name:AVPlayerItemFailedToPlayToEndTimeNotification object:nil];
+
+    __weak PlayerController* weak_self = self;
+    _stall_watchdog = [NSTimer scheduledTimerWithTimeInterval:kWatchdogInterval repeats:YES block:^(NSTimer* timer) {
+        [weak_self watchdogTick];
+    }];
+}
+
+-(void)stopObservingPlayback {
+    [_stall_watchdog invalidate];
+    _stall_watchdog = nil;
+    NSNotificationCenter* center = [NSNotificationCenter defaultCenter];
+    [center removeObserver:self name:AVPlayerItemPlaybackStalledNotification object:nil];
+    [center removeObserver:self name:AVPlayerItemNewErrorLogEntryNotification object:nil];
+    [center removeObserver:self name:AVPlayerItemFailedToPlayToEndTimeNotification object:nil];
+}
+
+-(void)watchdogTick {
+    AVPlayer* player = _player_view_controller.player;
+    if (!player) {
+        [self stopObservingPlayback];
+        return;
+    }
+    if (player.timeControlStatus != AVPlayerTimeControlStatusWaitingToPlayAtSpecifiedRate) {
+        // Playing, or paused by the user: nothing to recover
+        if (player.timeControlStatus == AVPlayerTimeControlStatusPlaying) {
+            _recovery_attempts = 0;
+        }
+        _stalled_ticks = 0;
+        return;
+    }
+    _stalled_ticks += 1;
+    if (_stalled_ticks < kStallTicksBeforeNudge) {
+        return;
+    }
+    _stalled_ticks = 0;
+    _recovery_attempts += 1;
+    if (_recovery_attempts <= kNudgesBeforeReload) {
+        [self nudgePlayer:player];
+    } else {
+        [self reloadPlayerItem:player];
+    }
+}
+
+// Same as the user's manual pause/play: re-request the current segment
+-(void)nudgePlayer:(AVPlayer*)player {
+    CMTime now = player.currentTime;
+    [self logEvent:[NSString stringWithFormat:@"stall: nudge #%ld at %.1fs, reason=%@", (long)_recovery_attempts, CMTimeGetSeconds(now), player.reasonForWaitingToPlay ?: @"-"]];
+    [player pause];
+    [player seekToTime:now toleranceBefore:kCMTimeZero toleranceAfter:kCMTimeZero completionHandler:^(BOOL finished) {
+        [player play];
+    }];
+}
+
+// Recreate the item (fresh connections) and continue from the same position
+-(void)reloadPlayerItem:(AVPlayer*)player {
+    CMTime now = player.currentTime;
+    [self logEvent:[NSString stringWithFormat:@"stall: reload item at %.1fs", CMTimeGetSeconds(now)]];
+    _recovery_attempts = 0;
+    [player replaceCurrentItemWithPlayerItem:[self makePlayerItem]];
+    [player seekToTime:now toleranceBefore:kCMTimeZero toleranceAfter:kCMTimeZero completionHandler:^(BOOL finished) {
+        [player play];
+    }];
+}
+
+-(void)onPlaybackStalled:(NSNotification*)notification {
+    if (notification.object != _player_view_controller.player.currentItem) return;
+    AVPlayerItemAccessLogEvent* access = _player_view_controller.player.currentItem.accessLog.events.lastObject;
+    [self logEvent:[NSString stringWithFormat:@"stalled notification, observedBitrate=%.0f indicatedBitrate=%.0f", access.observedBitrate, access.indicatedBitrate]];
+}
+
+-(void)onErrorLogEntry:(NSNotification*)notification {
+    AVPlayerItem* item = notification.object;
+    if (item != _player_view_controller.player.currentItem) return;
+    AVPlayerItemErrorLogEvent* event = item.errorLog.events.lastObject;
+    [self logEvent:[NSString stringWithFormat:@"error status=%ld domain=%@ comment=%@ uri=%@", (long)event.errorStatusCode, event.errorDomain, event.errorComment, event.URI]];
+}
+
+-(void)onFailedToPlayToEnd:(NSNotification*)notification {
+    if (notification.object != _player_view_controller.player.currentItem) return;
+    NSError* error = notification.userInfo[AVPlayerItemFailedToPlayToEndTimeErrorKey];
+    [self logEvent:[NSString stringWithFormat:@"failed to play to end: %@", error.localizedDescription]];
+}
+
+// Appends to Documents/player.log (visible in the Files app) so playback problems can be diagnosed
+-(void)logEvent:(NSString*)message {
+    NSURL* docs = [[NSFileManager defaultManager] URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject;
+    if (!docs) return;
+    NSURL* log_url = [docs URLByAppendingPathComponent:kPlayerLogFileName];
+    NSString* line = [NSString stringWithFormat:@"%@ %@\n", [NSDate date], message];
+    NSData* data = [line dataUsingEncoding:NSUTF8StringEncoding];
+    NSFileHandle* handle = [NSFileHandle fileHandleForWritingToURL:log_url error:nil];
+    if (!handle) {
+        [data writeToURL:log_url atomically:YES];
+        return;
+    }
+    [handle seekToEndOfFile];
+    [handle writeData:data];
+    [handle closeFile];
+}
+
 -(AVPlayerViewController*)getPlayer {
     return _player_view_controller;
 }
@@ -176,6 +384,7 @@ std::string choose_quality(const std::unordered_map<std::string, std::string>& q
 }
 -(void)playerViewControllerDidStopPictureInPicture:(AVPlayerViewController*)player_view_controller {
     if (!_just_restored_pip) {
+        [self stopObservingPlayback];
         _player_view_controller.player = nil;
     }
     _just_restored_pip = false;
